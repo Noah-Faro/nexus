@@ -460,7 +460,7 @@ export function runRecoveryAssertions(): void {
   const quantitativeIds = Object.keys(ACTIVATION_BUDGET_REGISTRY).sort();
   const qualitativeIds = [...QUALITATIVE_EXERCISE_IDS].sort();
   const quantitativeSet = new Set(quantitativeIds);
-  const qualitativeSet = new Set(qualitativeIds);
+  const qualitativeSet = new Set<string>(qualitativeIds);
   const unionRegistryIds = Array.from(
     new Set([...quantitativeIds, ...qualitativeIds]),
   ).sort();
