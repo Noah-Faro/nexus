@@ -36,6 +36,11 @@ NEXUS/
 │   │   ├── DailyNoteView.tsx         # Panel for reviewing or editing single-day training logs
 │   │   ├── ExercisePickerModal.tsx   # Selection overlay filtering target gym movements
 │   │   ├── ExerciseSynthesizer.tsx   # Controller combining historical metrics for custom drills
+│   │   ├── form/                     # Kinematic form motion stage, muscle highlight map, and form drawer
+│   │   │   ├── ExerciseFormDrawer.tsx       # Expandable proper-form, muscle role, tempo, and cue drawer
+│   │   │   ├── ExerciseFormVisualStage.tsx  # Dual-pane / responsive motion + anatomy stage with controls
+│   │   │   ├── ExerciseMuscleHighlightMap.tsx # Front/back SVG muscle role highlighter
+│   │   │   └── KinematicFigureCanvas.tsx    # 24fps reduced-motion-aware SVG exercise kinematics canvas
 │   │   ├── GoalModal.tsx             # Configuration interface defining target fitness goals
 │   │   ├── GraphView.tsx             # Performance dashboard chart plotting volume progressions
 │   │   ├── Header.tsx                # Main top-navigation and branding layout component
@@ -58,6 +63,20 @@ NEXUS/
 │   │   ├── TrainingSessionView.tsx   # Dynamic active tracker recording immediate active workout items
 │   │   └── TrainingSettings.tsx      # Specific adjustments shifting profile configuration metrics
 │   ├── exerciseLibrary.ts   # Data store containing the library of trackable gym exercises
+│   ├── formGuide/           # Proper-form catalog, 2D kinematic archetypes, and fallback resolver
+│   │   ├── catalog/         # Per-split form guides (push, pull, legs, core/cardio)
+│   │   │   ├── coreCardioFormCatalog.ts
+│   │   │   ├── legsFormCatalog.ts
+│   │   │   ├── pullFormCatalog.ts
+│   │   │   └── pushFormCatalog.ts
+│   │   ├── kinematics/      # Parametric stick/capsule mannequin, equipment rigs, and 30 archetypes
+│   │   │   ├── archetypes.ts
+│   │   │   ├── equipmentRigs.ts
+│   │   │   └── mannequin.ts
+│   │   ├── assertions.ts    # Deterministic parity, schema, geometry, and fallback assertions
+│   │   ├── customFallback.ts # Heuristic archetype & muscle inference for custom exercises
+│   │   ├── index.ts         # Public form guide resolver, catalog union, and validator
+│   │   └── types.ts         # Scene, joint pose, archetype, and resolved form guide types
 │   ├── backupPayload.ts     # Pure backup payload builder excluding local transaction journals
 │   ├── finishSessionTransaction.ts # Two-write durable finish boundary with one in-memory commit
 │   ├── googleAuth.ts        # Google Account user authentication workflows

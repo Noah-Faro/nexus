@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Switch } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { Check, ChevronDown, ChevronUp, Trash2, Plus, Info, Droplet } from 'lucide-react-native';
+import { Check, ChevronDown, ChevronUp, Trash2, Plus, Info, Droplet, Sparkles } from 'lucide-react-native';
 import { Swipeable, GestureHandlerRootView } from 'react-native-gesture-handler';
 import { theme } from '../theme';
 import { WorkoutSession, LoggedSet, TemplateExercise, Exercise, ExerciseDefaults } from '../trainingTypes';
@@ -11,6 +11,7 @@ import { generateId, getExerciseById } from '../utils';
 import StepperInput from './StepperInput';
 import IntegerSlider from './IntegerSlider';
 import CoachCard from './CoachCard';
+import ExerciseFormDrawer from './form/ExerciseFormDrawer';
 import { AppAlertButton } from './AppAlertModal';
 import { saveActiveSessionStrict } from '../trainingStorage';
 import { shouldEnqueueActiveSessionAutosave } from '../serializedAsyncQueue';
@@ -98,6 +99,7 @@ export default function TrainingSessionView({
   const [isWarmup, setIsWarmup] = useState(false);
   const [pickerVisible, setPickerVisible] = useState(false);
   const [waterModalVisible, setWaterModalVisible] = useState(false);
+  const [openFormKeys, setOpenFormKeys] = useState<Record<string, boolean>>({});
   const [gymProfile, setGymProfile] = useState<any>(null);
   const [settings, setSettings] = useState<UserSettings | null>(null);
   const autosaveErrorShownRef = useRef(false);
@@ -341,6 +343,11 @@ export default function TrainingSessionView({
     );
   };
 
+  const toggleFormGuide = (key: string) => {
+    Haptics.selectionAsync();
+    setOpenFormKeys(prev => ({ ...prev, [key]: !prev[key] }));
+  };
+
   const renderExerciseCard = (tEx: TemplateExercise, index: number) => {
     const exDef = getExerciseById(tEx.exerciseId, customExercises);
     if (!exDef) return null;
@@ -348,6 +355,8 @@ export default function TrainingSessionView({
     const incrementStep = gymProfile?.equipmentIncrements?.[exDef.equipment] ?? exDef.incrementStep ?? 2.5;
 
     const isExpanded = index === activeExerciseIndex;
+    const formKey = `${exDef.id}:${index}`;
+    const isFormOpen = Boolean(openFormKeys[formKey]);
     const completedSets = sets.filter(s => s.exerciseId === exDef.id);
     const isCardio = Boolean(exDef.muscleGroup === 'cardio' || exDef.trackingType === 'time' || exDef.trackingType === 'time_distance');
     const isTimeDistance = exDef.trackingType === 'time_distance';
@@ -408,6 +417,37 @@ export default function TrainingSessionView({
               isCardio={exDef.muscleGroup === 'cardio' || exDef.trackingType === 'time' || exDef.trackingType === 'time_distance'}
               trackingType={exDef.trackingType}
             />
+
+            <TouchableOpacity
+              style={[styles.formToggleBtn, isFormOpen && styles.formToggleBtnActive]}
+              onPress={() => toggleFormGuide(formKey)}
+              activeOpacity={0.75}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: isFormOpen }}
+              accessibilityLabel={`${exDef.name} form and muscle guide`}
+            >
+              <View style={styles.formToggleLeft}>
+                <Sparkles size={15} color={theme.colors.accentCyan} />
+                <View style={styles.formToggleCopy}>
+                  <Text style={styles.formToggleTitle}>Form & Muscles</Text>
+                  <Text style={styles.formToggleSub} numberOfLines={1}>
+                    {`${exDef.primaryMuscle || exDef.muscleGroup} \u00b7 ${exDef.equipment}`}
+                  </Text>
+                </View>
+              </View>
+              <View style={styles.formToggleRight}>
+                <Text style={styles.formToggleAction}>
+                  {isFormOpen ? 'Hide' : 'Show'}
+                </Text>
+                {isFormOpen ? (
+                  <ChevronUp size={16} color={theme.colors.textMuted} />
+                ) : (
+                  <ChevronDown size={16} color={theme.colors.textMuted} />
+                )}
+              </View>
+            </TouchableOpacity>
+
+            {isFormOpen && <ExerciseFormDrawer exercise={exDef} />}
 
             {/* Completed Sets */}
             {completedSets.map(s => (
@@ -787,6 +827,55 @@ const styles = StyleSheet.create({
     paddingTop: 16,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: theme.colors.border,
+  },
+  formToggleBtn: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: theme.spacing.sm,
+    backgroundColor: theme.colors.surface,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    borderRadius: theme.borderRadius.md,
+    paddingHorizontal: theme.spacing.md,
+    paddingVertical: theme.spacing.sm,
+    marginBottom: theme.spacing.md,
+  },
+  formToggleBtnActive: {
+    borderColor: theme.colors.accentCyan,
+  },
+  formToggleLeft: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: theme.spacing.sm,
+  },
+  formToggleCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
+  formToggleTitle: {
+    fontFamily: theme.typography.semibold,
+    fontSize: 13,
+    color: theme.colors.text,
+  },
+  formToggleSub: {
+    fontFamily: theme.typography.sans,
+    fontSize: 12,
+    color: theme.colors.textMuted,
+    textTransform: 'capitalize',
+  },
+  formToggleRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  formToggleAction: {
+    fontFamily: theme.typography.semibold,
+    fontSize: 12,
+    color: theme.colors.accentCyan,
   },
   setRow: {
     flexDirection: 'row',

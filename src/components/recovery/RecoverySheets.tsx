@@ -13,7 +13,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { Check, Minus, Plus, Search, X } from 'lucide-react-native';
+import { Check, ChevronDown, ChevronUp, Minus, Plus, Search, X } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { theme } from '../../theme';
 import SheetHeader from '../SheetHeader';
@@ -26,7 +26,9 @@ import {
   recoveryUnitDisplayById,
   type RecoveryUnitId,
 } from '../../recovery/anatomy';
+import { EXERCISE_LIBRARY } from '../../exerciseLibrary';
 import type { Exercise } from '../../trainingTypes';
+import ExerciseFormDrawer from '../form/ExerciseFormDrawer';
 import { useReducedMotion } from './useReducedMotion';
 
 interface SheetShellProps {
@@ -480,6 +482,9 @@ export function ExerciseGuideSheet({
 }
 
 function ImpactCard({ item }: { item: ExerciseImpactDefinition }) {
+  const [showForm, setShowForm] = useState(false);
+  const exercise = EXERCISE_LIBRARY[item.id];
+
   return (
     <View style={styles.impactCard}>
       <View style={styles.impactHeader}>
@@ -495,6 +500,30 @@ function ImpactCard({ item }: { item: ExerciseImpactDefinition }) {
         <Text style={styles.helper}>
           Emphasis changes with speed, incline, resistance, and technique.
         </Text>
+      ) : null}
+      {exercise ? (
+        <>
+          <Pressable
+            onPress={() => {
+              Haptics.selectionAsync();
+              setShowForm((current) => !current);
+            }}
+            style={({ pressed }) => [styles.impactFormToggle, pressed && styles.pressed]}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: showForm }}
+            accessibilityLabel={`${showForm ? 'Hide' : 'Show'} proper form and motion for ${item.name}`}
+          >
+            <Text style={styles.impactFormToggleText}>
+              {showForm ? 'Hide form' : 'Show proper form & motion'}
+            </Text>
+            {showForm ? (
+              <ChevronUp size={16} color={theme.colors.accentCyan} />
+            ) : (
+              <ChevronDown size={16} color={theme.colors.accentCyan} />
+            )}
+          </Pressable>
+          {showForm ? <ExerciseFormDrawer exercise={exercise} /> : null}
+        </>
       ) : null}
     </View>
   );
@@ -822,6 +851,22 @@ const styles = StyleSheet.create({
     gap: theme.spacing.sm,
     backgroundColor: theme.colors.surfaceElevated,
     borderRadius: theme.borderRadius.md,
+  },
+  impactFormToggle: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: theme.spacing.sm,
+    borderRadius: theme.borderRadius.sm,
+    backgroundColor: theme.colors.surface,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+  },
+  impactFormToggleText: {
+    fontFamily: theme.typography.semibold,
+    fontSize: 13,
+    color: theme.colors.accentCyan,
   },
   impactHeader: {
     flexDirection: 'row',
