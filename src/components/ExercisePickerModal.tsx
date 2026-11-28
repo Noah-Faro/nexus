@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, TextInput, KeyboardAvoidingView, Platform } from 'react-native';
 import { Search, Plus } from 'lucide-react-native';
 import { theme } from '../theme';
-import { Exercise } from '../trainingTypes';
+import { Exercise, PRIMARY_MUSCLE_LABELS } from '../trainingTypes';
 import { EXERCISE_LIBRARY } from '../exerciseLibrary';
 import ExerciseSynthesizer from './ExerciseSynthesizer';
 import { saveCustomExercises } from '../trainingStorage';
@@ -46,10 +46,14 @@ export default function ExercisePickerModal({ visible, onClose, onSelect, custom
   ];
 
   // Apply real-time search query and category filtering
+  const normalizedQuery = searchQuery.trim().toLowerCase();
   const filtered = allExercises.filter(e => {
-    const matchesSearch = e.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                          e.muscleGroup.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                          e.equipment.toLowerCase().includes(searchQuery.toLowerCase());
+    const matchesSearch =
+      !normalizedQuery ||
+      e.name.toLowerCase().includes(normalizedQuery) ||
+      e.muscleGroup.toLowerCase().includes(normalizedQuery) ||
+      e.equipment.toLowerCase().includes(normalizedQuery) ||
+      (e.primaryMuscle?.toLowerCase().includes(normalizedQuery) ?? false);
     if (!matchesSearch) return false;
 
     if (activeCategory !== 'all' && e.muscleGroup !== activeCategory) return false;
@@ -68,8 +72,22 @@ export default function ExercisePickerModal({ visible, onClose, onSelect, custom
     { title: 'CARDIO', data: filtered.filter(e => e.muscleGroup === 'cardio') }
   ].filter(s => s.data.length > 0);
 
-  // Derive available primary muscles from the currently filtered list
-  const availablePrimaryMuscles = Array.from(new Set(allExercises.map(e => e.primaryMuscle).filter(Boolean))) as string[];
+  // Derive available primary muscles scoped to the active category, ordered by PRIMARY_MUSCLE_LABELS
+  const primaryMuscleSource =
+    activeCategory === 'all'
+      ? allExercises
+      : allExercises.filter(e => e.muscleGroup === activeCategory);
+  const availablePrimaryMuscles = Array.from(
+    new Set(primaryMuscleSource.map(e => e.primaryMuscle).filter(Boolean) as string[])
+  ).sort((a, b) => {
+    const labels = PRIMARY_MUSCLE_LABELS as readonly string[];
+    const indexA = labels.indexOf(a);
+    const indexB = labels.indexOf(b);
+    if (indexA !== -1 && indexB !== -1) return indexA - indexB;
+    if (indexA !== -1) return -1;
+    if (indexB !== -1) return 1;
+    return a.localeCompare(b);
+  });
 
 
   const getEquipmentColor = (equipment: string) => {

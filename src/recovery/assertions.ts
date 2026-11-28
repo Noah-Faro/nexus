@@ -4,7 +4,8 @@ import {
   CANONICAL_WORKOUT_TEMPLATES,
   createDefaultWorkoutTemplates,
 } from '../trainingDefaults';
-import type { LoggedSet, WorkoutSession } from '../trainingTypes';
+import type { LoggedSet, PrimaryMuscleLabel, WorkoutSession } from '../trainingTypes';
+import { PRIMARY_MUSCLE_LABELS } from '../trainingTypes';
 import {
   decodeActiveSession,
   decodeCustomExercises,
@@ -27,7 +28,11 @@ import {
   RESOLVED_EXERCISE_PROFILES,
   validateActivationRegistry,
 } from './activationRegistry';
-import { EXERCISE_IMPACT_GUIDE } from './exerciseImpactGuide';
+import {
+  EXERCISE_IMPACT_BY_ID,
+  EXERCISE_IMPACT_GUIDE,
+} from './exerciseImpactGuide';
+import { validateAnatomyRegistry } from './anatomy/validate';
 import {
   calculateSetDose,
   effortFactor,
@@ -63,6 +68,126 @@ import {
   RECOVERY_GROUP_IDS,
 } from './types';
 import type { MuscleRecoveryUnitId, UnitRecoverySignal } from './types';
+
+const ORIGINAL_BASELINE_EXERCISE_IDS = [
+  'bench-press',
+  'overhead-press',
+  'incline-bench-press',
+  'dumbbell-bench-press',
+  'dumbbell-shoulder-press',
+  'lateral-raise',
+  'cable-lateral-raise',
+  'cable-chest-fly',
+  'chest-press-machine',
+  'tricep-pushdown',
+  'overhead-tricep-ext',
+  'dips',
+  'machine-pec-fly',
+  'incline-dumbbell-bench-press',
+  'dumbbell-chest-fly',
+  'decline-bench-press',
+  'push-ups',
+  'machine-shoulder-press',
+  'machine-lateral-raise',
+  'cable-incline-fly',
+  'skull-crushers',
+  'dumbbell-skull-crushers',
+  'dumbbell-tricep-kickback',
+  'cable-rope-overhead-tricep',
+  'close-grip-bench-press',
+  'assisted-dip-machine',
+  'barbell-row',
+  'lat-pulldown',
+  'pull-ups',
+  'chin-ups',
+  'seated-cable-row',
+  'dumbbell-row',
+  'bicep-curl',
+  'hammer-curl',
+  'cable-bicep-curl',
+  'face-pull',
+  'machine-row',
+  't-bar-row',
+  'reverse-pec-deck',
+  'dumbbell-rear-delt-fly',
+  'straight-arm-pulldown',
+  'incline-dumbbell-curl',
+  'preacher-curl',
+  'machine-preacher-curl',
+  'cable-hammer-curl',
+  'dumbbell-shrug',
+  'barbell-shrug',
+  'lat-pulldown-machine',
+  'squat',
+  'deadlift',
+  'romanian-deadlift',
+  'leg-press',
+  'leg-extension',
+  'leg-curl',
+  'calf-raise',
+  'bulgarian-split-squat',
+  'dumbbell-rdl',
+  'hack-squat',
+  'goblet-squat',
+  'walking-lunge',
+  'seated-leg-curl',
+  'hip-thrust',
+  'machine-hip-thrust',
+  'standing-calf-raise',
+  'seated-calf-raise',
+  'hip-abductor-machine',
+  'hip-adductor-machine',
+  'crunch',
+  'plank',
+  'leg-raise',
+  'cable-crunch',
+  'hanging-leg-raise',
+  'machine-ab-crunch',
+  'ab-wheel-rollout',
+  'cable-woodchopper',
+  'russian-twist',
+  'side-plank',
+  'treadmill-run',
+  'cycling',
+  'rowing',
+  'stairmaster',
+  'elliptical',
+  'stationary-bike',
+  'incline-walking',
+  'outdoor-run',
+  'jump-rope',
+  'swimming',
+] as const;
+
+const PRIMARY_MUSCLE_EXPECTED_UNITS: Readonly<
+  Record<Exclude<PrimaryMuscleLabel, 'Cardio'>, readonly MuscleRecoveryUnitId[]>
+> = {
+  Chest: ['upper_chest', 'lower_chest'],
+  Shoulders: ['anterior_deltoid', 'lateral_deltoid', 'posterior_deltoid'],
+  Triceps: ['triceps_long_head', 'triceps_lateral_head', 'triceps_medial_head'],
+  Lats: ['latissimus_dorsi'],
+  Back: ['latissimus_dorsi', 'rhomboid', 'middle_trapezius', 'teres_major'],
+  'Lower Back': RECOVERY_GROUP_BY_ID.spinal_erectors.unitIds,
+  'Rear Delts': ['posterior_deltoid'],
+  Traps: ['upper_trapezius', 'middle_trapezius', 'lower_trapezius'],
+  Biceps: ['biceps_long_head', 'biceps_short_head', 'brachialis'],
+  Forearms: ['brachioradialis', 'forearm_flexors', 'forearm_extensors'],
+  Quads: ['rectus_femoris', 'vastus_lateralis', 'vastus_medialis', 'vastus_intermedius'],
+  Hamstrings: [
+    'biceps_femoris_long_head',
+    'biceps_femoris_short_head',
+    'semitendinosus',
+    'semimembranosus',
+  ],
+  Glutes: ['gluteus_maximus', 'gluteus_medius', 'gluteus_minimus'],
+  Adductors: ['adductor_longus', 'adductor_magnus', 'gracilis'],
+  Calves: ['gastrocnemius_medial_head', 'gastrocnemius_lateral_head', 'soleus'],
+  Tibialis: ['tibialis_anterior'],
+  Abs: ['upper_abs', 'lower_abs'],
+  Obliques: ['upper_oblique', 'lower_oblique'],
+};
+
+const VALID_TRACKING_TYPES = new Set(['weight_reps', 'time', 'time_distance']);
 
 const resolveRecoveryScope = (
   scope: Parameters<typeof resolveRecoveryScopeWithTemplates>[0],
@@ -332,8 +457,34 @@ export function runRecoveryAssertions(): void {
 
   const libraryIds = Object.keys(EXERCISE_LIBRARY).sort();
   const guideIds = EXERCISE_IMPACT_GUIDE.map((exercise) => exercise.id).sort();
-  assert(libraryIds.length === 87, '87 repository exercises');
+  const quantitativeIds = Object.keys(ACTIVATION_BUDGET_REGISTRY).sort();
+  const qualitativeIds = [...QUALITATIVE_EXERCISE_IDS].sort();
+  const quantitativeSet = new Set(quantitativeIds);
+  const qualitativeSet = new Set(qualitativeIds);
+  const unionRegistryIds = Array.from(
+    new Set([...quantitativeIds, ...qualitativeIds]),
+  ).sort();
+  const primaryMuscleLabelSet: ReadonlySet<string> = new Set(PRIMARY_MUSCLE_LABELS);
+
+  assert(libraryIds.length === 176, '176 repository exercises');
+  assert(guideIds.length === 176 && new Set(guideIds).size === 176, '176 unique guide exercises');
   assert(JSON.stringify(libraryIds) === JSON.stringify(guideIds), 'guide exactly covers exercise library');
+  assert(
+    JSON.stringify(Object.keys(EXERCISE_IMPACT_BY_ID).sort()) === JSON.stringify(guideIds),
+    'impact lookup map exactly covers guide',
+  );
+  assert(
+    JSON.stringify(libraryIds) === JSON.stringify(unionRegistryIds),
+    'quantitative and qualitative registries partition the exercise library',
+  );
+  assert(
+    quantitativeIds.every((id) => !qualitativeSet.has(id)),
+    'zero overlap between quantitative and qualitative exercise IDs',
+  );
+  assert(
+    QUALITATIVE_EXERCISE_IDS.length === qualitativeSet.size,
+    'qualitative exercise ID list has no duplicates',
+  );
   assert(
     EXERCISE_IMPACT_GUIDE.every((exercise) =>
       [
@@ -344,10 +495,92 @@ export function runRecoveryAssertions(): void {
     ),
     'exercise guide only references canonical unit IDs',
   );
-  assert(Object.keys(ACTIVATION_BUDGET_REGISTRY).length === 75, '75 quantitative activation budgets');
-  assert(QUALITATIVE_EXERCISE_IDS.length === 12, 'twelve qualitative profiles');
-  assert(Object.keys(RESOLVED_EXERCISE_PROFILES).length === 87, '87 resolved profiles');
+  assert(
+    EXERCISE_IMPACT_GUIDE.every(
+      (impact) => impact.qualitativeOnly === qualitativeSet.has(impact.id),
+    ),
+    'impact qualitativeOnly matches QUALITATIVE_EXERCISE_IDS',
+  );
+  assert(Object.keys(ACTIVATION_BUDGET_REGISTRY).length === 159, '159 quantitative activation budgets');
+  assert(QUALITATIVE_EXERCISE_IDS.length === 17, '17 qualitative profiles');
+  assert(Object.keys(RESOLVED_EXERCISE_PROFILES).length === 176, '176 resolved profiles');
   assert(validateActivationRegistry().length === 0, 'activation budgets are preserved');
+
+  assert(ORIGINAL_BASELINE_EXERCISE_IDS.length === 87, '87 baseline IDs tracked for backwards compatibility');
+  for (const baselineId of ORIGINAL_BASELINE_EXERCISE_IDS) {
+    assert(Boolean(EXERCISE_LIBRARY[baselineId]), `baseline exercise ${baselineId} preserved in library`);
+  }
+
+  for (const id of libraryIds) {
+    const exercise = EXERCISE_LIBRARY[id];
+    const guide = EXERCISE_IMPACT_BY_ID[id];
+    const profile = RESOLVED_EXERCISE_PROFILES[id];
+    assert(exercise.id === id, `exercise ${id} key matches id`);
+    assert(guide != null, `impact guide exists for ${id}`);
+    assert(exercise.name === guide.name, `name matches guide for ${id}`);
+    assert(exercise.muscleGroup === guide.category, `muscleGroup matches guide category for ${id}`);
+    assert(
+      exercise.trackingType != null && VALID_TRACKING_TYPES.has(exercise.trackingType),
+      `explicit trackingType defined for ${id}`,
+    );
+
+    const allAssignedUnits = [
+      ...guide.primaryUnitIds,
+      ...guide.secondaryUnitIds,
+      ...guide.stabilizerUnitIds,
+    ];
+    assert(
+      new Set(allAssignedUnits).size === allAssignedUnits.length,
+      `no duplicate unitId across primary/secondary/stabilizer for ${id}`,
+    );
+
+    assert(
+      exercise.primaryMuscle != null && primaryMuscleLabelSet.has(exercise.primaryMuscle),
+      `canonical primaryMuscle label for ${id}`,
+    );
+    if (exercise.muscleGroup === 'cardio') {
+      assert(exercise.primaryMuscle === 'Cardio', `cardio exercise ${id} uses Cardio primaryMuscle`);
+    } else {
+      assert(exercise.primaryMuscle !== 'Cardio', `non-cardio exercise ${id} does not use Cardio primaryMuscle`);
+      const expectedUnits =
+        PRIMARY_MUSCLE_EXPECTED_UNITS[
+          exercise.primaryMuscle as Exclude<PrimaryMuscleLabel, 'Cardio'>
+        ];
+      assert(
+        guide.primaryUnitIds.some((unitId) => expectedUnits.includes(unitId)),
+        `primaryMuscle ${exercise.primaryMuscle} aligns with primaryUnitIds for ${id}`,
+      );
+    }
+
+    if (!guide.qualitativeOnly) {
+      assert(quantitativeSet.has(id), `quantitative exercise ${id} has budget entry`);
+      for (const unitId of [...guide.primaryUnitIds, ...guide.secondaryUnitIds]) {
+        assert(
+          (profile.unitCoefficients[unitId] ?? 0) > 0,
+          `quantitative exercise ${id} non-stabilizer unit ${unitId} has positive coefficient`,
+        );
+      }
+      const budgets = ACTIVATION_BUDGET_REGISTRY[id];
+      for (const [budgetId, budgetValue] of Object.entries(budgets)) {
+        if ((budgetValue ?? 0) >= 0.9) {
+          assert(
+            guide.primaryUnitIds.some(
+              (unitId) => RECOVERY_UNIT_BY_ID[unitId].activationBudgetId === budgetId,
+            ),
+            `budget >= 0.9 (${budgetId}) has primaryUnitId in guide for ${id}`,
+          );
+        }
+      }
+    }
+  }
+
+  const anatomySummary = validateAnatomyRegistry();
+  assert(
+    anatomySummary.frontPathCount === 89 &&
+      anatomySummary.backPathCount === 70 &&
+      anatomySummary.recoveryUnitCount === 51,
+    'anatomy registry maintains 89 front / 70 back paths and 51 units',
+  );
 
   const bench = RESOLVED_EXERCISE_PROFILES['bench-press'];
   assert(approximatelyEqual(bench.unitCoefficients.upper_chest ?? -1, 0.5), 'bench upper chest is 0.50');
@@ -716,7 +949,7 @@ export function runRecoveryAssertions(): void {
   const groupSummaryCases = [
     [allEvaluation, 17, 'All'],
     [pushEvaluation, 7, 'Push'],
-    [pullEvaluation, 5, 'Pull'],
+    [pullEvaluation, 6, 'Pull'],
     [legsEvaluation, 9, 'Legs'],
   ] as const;
   for (const [evaluation, expectedCount, label] of groupSummaryCases) {
@@ -756,7 +989,7 @@ export function runRecoveryAssertions(): void {
   const presentationSummaryCases = [
     [allEvaluation, 16, 'All'],
     [pushEvaluation, 6, 'Push'],
-    [pullEvaluation, 5, 'Pull'],
+    [pullEvaluation, 6, 'Pull'],
     [legsEvaluation, 9, 'Legs'],
   ] as const;
   for (const [evaluation, expectedCount, label] of presentationSummaryCases) {
@@ -1150,4 +1383,194 @@ export function runRecoveryAssertions(): void {
     partlyInvalidPlanEvaluation.status === 'limited',
     'partly invalid planned prescription cannot be available',
   );
+
+  // End-to-end readiness & anatomy smoke tests for repaired & expanded exercises
+  const backExtensionState = calculateRecoveryState(
+    [
+      session('back-ext-session', endedAt, [
+        loggedSet('be-1', 'back-extension', { reps: 12, rpe: 8 }),
+        loggedSet('be-2', 'back-extension-machine', { reps: 12, rpe: 8 }),
+      ]),
+    ],
+    asOf,
+  );
+  for (const unitId of [
+    'upper_erector_spinae',
+    'lower_erector_spinae',
+    'gluteus_maximus',
+    'biceps_femoris_long_head',
+    'semitendinosus',
+    'semimembranosus',
+  ] as const) {
+    assert(
+      (backExtensionState.units[unitId].burden ?? 0) > 0,
+      `back-extension sessions burden ${unitId}`,
+    );
+  }
+  assert(
+    RECOVERY_UNIT_BY_ID.upper_erector_spinae.view === 'back' &&
+      RECOVERY_UNIT_BY_ID.lower_erector_spinae.view === 'back',
+    'spinal_erectors units map to back view',
+  );
+  const backExtPresentation = selectScopeRecoveryPresentationGroupSummaries(
+    evaluateRecoveryScope(resolveRecoveryScope({ type: 'all' }), backExtensionState),
+    backExtensionState,
+  );
+  const spinalErectorsSummary = backExtPresentation.find(
+    (summary) => summary.presentationGroupId === 'spinal_erectors',
+  );
+  assert(
+    (spinalErectorsSummary?.burden ?? 0) > 0,
+    'spinal_erectors presentation group is burdened after back-extension sessions',
+  );
+
+  const forearmState = calculateRecoveryState(
+    [
+      session('forearm-session', endedAt, [
+        loggedSet('fc-1', 'dumbbell-wrist-curl', { reps: 15, rpe: 8 }),
+        loggedSet('fc-2', 'reverse-wrist-curl', { reps: 15, rpe: 8 }),
+        loggedSet('fc-3', 'reverse-barbell-curl', { reps: 10, rpe: 8 }),
+      ]),
+    ],
+    asOf,
+  );
+  for (const unitId of [
+    'forearm_flexors',
+    'forearm_extensors',
+    'brachioradialis',
+  ] as const) {
+    assert(
+      (forearmState.units[unitId].burden ?? 0) > 0,
+      `forearm curls burden ${unitId}`,
+    );
+  }
+
+  const tibialisState = calculateRecoveryState(
+    [
+      session('tibialis-session', endedAt, [
+        loggedSet('tib-1', 'tibialis-raise', { reps: 15, rpe: 8 }),
+      ]),
+    ],
+    asOf,
+  );
+  assert(
+    (tibialisState.units.tibialis_anterior.burden ?? 0) > 0,
+    'tibialis-raise burdens tibialis_anterior',
+  );
+  for (const calfUnitId of [
+    'gastrocnemius_medial_head',
+    'gastrocnemius_lateral_head',
+    'soleus',
+  ] as const) {
+    assert(
+      tibialisState.units[calfUnitId].burden === 0,
+      `tibialis-raise leaves ${calfUnitId} at 0 burden`,
+    );
+  }
+
+  const customExercisesState = calculateRecoveryState(
+    [
+      session('expanded-custom-session', endedAt, [
+        loggedSet('exp-1', 'incline-chest-press-machine', { reps: 10, rpe: 8 }),
+        loggedSet('exp-2', 'barbell-bicep-curl', { reps: 10, rpe: 8 }),
+        loggedSet('exp-3', 'pendulum-squat', { reps: 10, rpe: 8 }),
+        loggedSet('exp-4', 'torso-rotation-machine', { reps: 12, rpe: 8 }),
+      ]),
+    ],
+    asOf,
+  );
+  for (const expectedUnitId of [
+    'upper_chest',
+    'anterior_deltoid',
+    'biceps_long_head',
+    'biceps_short_head',
+    'brachialis',
+    'rectus_femoris',
+    'vastus_lateralis',
+    'vastus_medialis',
+    'vastus_intermedius',
+    'upper_oblique',
+    'lower_oblique',
+  ] as const) {
+    assert(
+      (customExercisesState.units[expectedUnitId].burden ?? 0) > 0,
+      `expanded exercise session burdens ${expectedUnitId}`,
+    );
+  }
+  const customScopeEvaluation = evaluateRecoveryScope(
+    resolveRecoveryScope({
+      type: 'exercise_selection',
+      exerciseIds: [
+        'incline-chest-press-machine',
+        'barbell-bicep-curl',
+        'pendulum-squat',
+        'torso-rotation-machine',
+      ],
+      label: 'Expanded Custom Scope',
+    }),
+    customExercisesState,
+  );
+  assert(
+    customScopeEvaluation.status === 'available' &&
+      customScopeEvaluation.readiness != null &&
+      customScopeEvaluation.readiness < 100,
+    'expanded custom scope evaluates with available readiness < 100',
+  );
+
+  assert(
+    RESOLVED_EXERCISE_PROFILES['farmers-walk']?.classification === 'quantitative',
+    'farmers-walk resolves as quantitative',
+  );
+  const farmersWalkState = calculateRecoveryState(
+    [
+      session('farmers-walk-session', endedAt, [
+        loggedSet('fw-1', 'farmers-walk', { reps: 10, rpe: 8 }),
+      ]),
+    ],
+    asOf,
+  );
+  for (const unitId of [
+    'forearm_flexors',
+    'upper_trapezius',
+    'upper_erector_spinae',
+    'lower_erector_spinae',
+  ] as const) {
+    assert(
+      (farmersWalkState.units[unitId].burden ?? 0) > 0,
+      `farmers-walk burdens ${unitId}`,
+    );
+  }
+
+  for (const qualId of ['assault-bike', 'ski-erg', 'sled-push'] as const) {
+    assert(
+      RESOLVED_EXERCISE_PROFILES[qualId]?.classification === 'qualitative',
+      `${qualId} resolves as qualitative`,
+    );
+  }
+  const qualitativeSmokeState = calculateRecoveryState(
+    [
+      session('qualitative-smoke-session', endedAt, [
+        loggedSet('qual-1', 'assault-bike', { reps: 1, rpe: 8 }),
+        loggedSet('qual-2', 'ski-erg', { reps: 1, rpe: 8 }),
+        loggedSet('qual-3', 'sled-push', { reps: 1, rpe: 8 }),
+      ]),
+    ],
+    asOf,
+  );
+  assert(
+    Object.values(qualitativeSmokeState.units).every(
+      (signal) => signal.burden === 0,
+    ),
+    'qualitative-only exercises contribute 0 burden across all units',
+  );
+  const qualitativeScopeEvaluation = evaluateRecoveryScope(
+    resolveRecoveryScope({ type: 'preset', preset: 'push' }),
+    qualitativeSmokeState,
+  );
+  for (const qualId of ['assault-bike', 'ski-erg', 'sled-push'] as const) {
+    assert(
+      qualitativeScopeEvaluation.coverage.unsupportedExerciseIds.includes(qualId),
+      `${qualId} appears in unsupportedExerciseIds`,
+    );
+  }
 }

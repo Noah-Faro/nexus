@@ -94,7 +94,11 @@ export function CustomWorkoutSheet({
     const normalized = query.trim().toLocaleLowerCase();
     return exercises.filter(
       (exercise) =>
-        !normalized || exercise.name.toLocaleLowerCase().includes(normalized),
+        !normalized ||
+        exercise.name.toLocaleLowerCase().includes(normalized) ||
+        exercise.muscleGroup.toLocaleLowerCase().includes(normalized) ||
+        (exercise.primaryMuscle?.toLocaleLowerCase().includes(normalized) ?? false) ||
+        exercise.equipment.toLocaleLowerCase().includes(normalized),
     );
   }, [exercises, query]);
 
@@ -439,7 +443,7 @@ export function ExerciseGuideSheet({
             <TextInput
               value={query}
               onChangeText={setQuery}
-              placeholder="Search 38 exercises or muscles"
+              placeholder={`Search ${EXERCISE_IMPACT_GUIDE.length} exercises or muscles`}
               placeholderTextColor={theme.colors.textMuted}
               style={styles.searchInput}
               accessibilityLabel="Search exercise-impact guide"

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, TextInput, KeyboardAvoidingView, Platform } from 'react-native';
 import { theme } from '../theme';
-import { Exercise, MuscleGroup, EquipmentType } from '../trainingTypes';
+import { Exercise, MuscleGroup, EquipmentType, PRIMARY_MUSCLE_LABELS } from '../trainingTypes';
 import { generateId } from '../utils';
 import SheetHeader from './SheetHeader';
 import AppAlertModal from './AppAlertModal';
@@ -13,7 +13,7 @@ interface ExerciseSynthesizerProps {
 }
 
 const CATEGORIES: MuscleGroup[] = ['push', 'pull', 'legs', 'core', 'cardio'];
-const PRIMARY_MUSCLES = ['Chest', 'Back', 'Shoulders', 'Arms', 'Quads', 'Hamstrings', 'Glutes', 'Calves', 'Abs', 'Cardio', 'Full Body'];
+const PRIMARY_MUSCLES: readonly string[] = [...PRIMARY_MUSCLE_LABELS, 'Full Body'];
 const EQUIPMENT: EquipmentType[] = ['barbell', 'dumbbell', 'machine', 'cable', 'bodyweight'];
 const TRACKING_TYPES = [
   { id: 'weight_reps', label: 'Weight & Reps' },

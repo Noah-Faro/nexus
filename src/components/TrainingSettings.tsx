@@ -102,10 +102,14 @@ export default function TrainingSettings({ onClose, customExercises, onCustomExe
   };
 
   // Dynamic search and tab category filters
+  const normalizedQuery = searchQuery.trim().toLowerCase();
   const filteredExercises = exercises.filter(ex => {
-    const matchesSearch = ex.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                          ex.muscleGroup.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                          ex.equipment.toLowerCase().includes(searchQuery.toLowerCase());
+    const matchesSearch =
+      !normalizedQuery ||
+      ex.name.toLowerCase().includes(normalizedQuery) ||
+      ex.muscleGroup.toLowerCase().includes(normalizedQuery) ||
+      ex.equipment.toLowerCase().includes(normalizedQuery) ||
+      (ex.primaryMuscle?.toLowerCase().includes(normalizedQuery) ?? false);
     if (!matchesSearch) return false;
 
     if (activeCategory === 'all') return true;

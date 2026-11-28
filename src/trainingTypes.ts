@@ -16,6 +16,30 @@ export interface TemplateExercise {
 export type MuscleGroup = 'push' | 'pull' | 'legs' | 'core' | 'cardio';
 export type EquipmentType = 'barbell' | 'dumbbell' | 'cable' | 'machine' | 'bodyweight';
 
+export const PRIMARY_MUSCLE_LABELS = [
+  'Chest',
+  'Shoulders',
+  'Triceps',
+  'Lats',
+  'Back',
+  'Lower Back',
+  'Rear Delts',
+  'Traps',
+  'Biceps',
+  'Forearms',
+  'Quads',
+  'Hamstrings',
+  'Glutes',
+  'Adductors',
+  'Calves',
+  'Tibialis',
+  'Abs',
+  'Obliques',
+  'Cardio',
+] as const;
+
+export type PrimaryMuscleLabel = (typeof PRIMARY_MUSCLE_LABELS)[number];
+
 export interface Exercise {
   id: string;
   name: string;            // "Bench Press", "Lateral Raise"

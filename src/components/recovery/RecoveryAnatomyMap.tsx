@@ -65,7 +65,7 @@ export default function RecoveryAnatomyMap({
   // occupy x=0..724. Render both against the same physical canvas so
   // xMidYMid consistently centers either view without altering source geometry.
   const viewBox = FRONT_ANATOMY_VIEW_BOX;
-  const sourceTransform = view === 'back' ? 'translate(-724 0)' : undefined;
+  const sourceTransform = view === 'back' ? 'translate(-724 0)' : 'translate(0 0)';
   const selectedDisplay = selectedUnitId
     ? recoveryUnitDisplayById.get(selectedUnitId as RecoveryUnitId)
     : undefined;
@@ -172,7 +172,7 @@ export default function RecoveryAnatomyMap({
 
             return (
               <Path
-                key={`${group.slug}:${side}:${pathIndex}`}
+                key={`${view}:${group.slug}:${side}:${pathIndex}`}
                 d={pathData}
                 fill={
                   region?.treatment === 'structural' ||
@@ -220,7 +220,7 @@ export default function RecoveryAnatomyMap({
         preserveAspectRatio="xMidYMid meet"
         accessibilityLabel={`${view} anatomy recovery map`}
       >
-        <G transform={sourceTransform}>{rendered}</G>
+        <G key={view} transform={sourceTransform}>{rendered}</G>
       </Svg>
       <Text style={styles.attribution}>
         Anatomy geometry: react-native-body-highlighter, MIT.
